@@ -1,17 +1,19 @@
 //! Live markets: the shared state each exchange connection writes to and the MCP
 //! tools read from.
 
-use crate::engine::{Engine, Trade};
+use super::engine::{Engine, Trade};
+use super::stream;
+use super::venue::{Derivatives, Venue};
 use crate::num::{fixed, iso, json, now_ms, pct, round, sig};
-use crate::stream;
-use crate::venue::{Derivatives, Venue};
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Every exchange was checked live for these. KuCoin is left out: it answers 403.
-const BASES: [&str; 2] = ["BTC", "ETH"];
+pub const BASES: [&str; 2] = ["BTC", "ETH"];
 const WARM_UP_MS: i64 = 60_000;
+/// OKX sends prices several times a second, so older values mean the connection is down.
+const DERIVATIVES_MAX_AGE_MS: i64 = 180_000;
 /// How long after its start a market still waits for slow exchanges.
 const SETTLE_MS: i64 = 15_000;
 
@@ -46,6 +48,7 @@ struct State {
     engine: Engine,
     connections: Vec<Connection>,
     okx: Derivatives,
+    okx_updated: i64,
 }
 
 pub struct Market {
@@ -68,6 +71,7 @@ impl Market {
             engine: Engine::default(),
             connections: venues.iter().map(connecting).collect(),
             okx: Derivatives::default(),
+            okx_updated: 0,
         };
         Market {
             base,
@@ -123,7 +127,9 @@ impl Market {
     }
 
     pub fn on_derivatives(&self, update: Derivatives) {
-        self.state().okx.merge(update);
+        let mut state = self.state();
+        state.okx.merge(update);
+        state.okx_updated = now_ms();
     }
 
     /// `error` replaces the last one; Live clears it.
@@ -143,7 +149,13 @@ impl Market {
         }
     }
 
-    // ─── read by the MCP tools ───
+    // ─── read by the MCP tools and the recorder ───
+
+    /// OKX open interest, funding and prices; None when nothing recent has arrived.
+    pub fn okx(&self) -> Option<Derivatives> {
+        let state = self.state();
+        (now_ms() - state.okx_updated <= DERIVATIVES_MAX_AGE_MS).then_some(state.okx)
+    }
 
     fn ready(&self) -> bool {
         self.state().engine.has_trades()
@@ -247,26 +259,20 @@ impl Market {
             );
             return out.into();
         }
-        let state = self.state();
-        let d = state.okx;
-        let okx = json!({
-            "venue": Venue::OkxFutures.id(),
-            "open_interest": json(d.open_interest.and_then(|x| sig(x, 5))),
-            "funding_pct": json(d.funding_rate.and_then(|x| pct(x, 5))),
-            "funding_interval_h": json(d.funding_interval_h),
-            "next_funding": d.next_funding.and_then(|t| iso(t as i64)),
-            "mark": state.engine.price(d.mark),
-            "index": state.engine.price(d.index),
-        });
+        let price = |x: Option<f64>| self.state().engine.price(x);
+        let venue = |d: Derivatives| {
+            json!({
+                "venue": Venue::OkxFutures.id(),
+                "open_interest": json(d.open_interest.and_then(|x| sig(x, 5))),
+                "funding_pct": json(d.funding_rate.and_then(|x| pct(x, 5))),
+                "funding_interval_h": json(d.funding_interval_h),
+                "next_funding": d.next_funding.and_then(|t| iso(t as i64)),
+                "mark": price(d.mark),
+                "index": price(d.index),
+            })
+        };
         out.insert("aggregate".into(), Value::Null);
-        out.insert(
-            "venues".into(),
-            if d == Derivatives::default() {
-                json!([])
-            } else {
-                json!([okx])
-            },
-        );
+        out.insert("venues".into(), self.okx().map(venue).into_iter().collect());
         out.insert("note".into(), json!("OKX only; open interest is in base units. aggregate, oi_changes and oi_history are not computed."));
         out.into()
     }
@@ -435,5 +441,7 @@ mod tests {
                 &json!(0.00241)
             )
         );
+        m.state().okx_updated -= DERIVATIVES_MAX_AGE_MS + 1_000;
+        assert_eq!(m.derivatives_json()["venues"], json!([]));
     }
 }

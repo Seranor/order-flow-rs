@@ -1,0 +1,15 @@
+{$ORDERFLOW_DOMAIN} {
+	# Only port 443 is published, so the certificate check has to run there.
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	# The key-protected API only; /mcp and /health stay private.
+	handle /orderflow/* {
+		reverse_proxy order-flow:3333
+	}
+	handle {
+		respond 404
+	}
+}

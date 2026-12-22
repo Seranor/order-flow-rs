@@ -1,19 +1,21 @@
 [package]
 name = "order-flow-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-rust-version = "1.88"
-description = "Rust rewrite of the parts of order-flow-mcp that the orderflow stack uses: trade flow, OKX derivatives and estimated liquidation levels."
+rust-version = "1.89"
+description = "Live BTC and ETH order flow: a Rust port of order-flow-mcp, plus a five-minute order-flow context for trading systems."
 license = "Apache-2.0"
 repository = "https://github.com/Seranor/order-flow-rs"
 publish = false
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }

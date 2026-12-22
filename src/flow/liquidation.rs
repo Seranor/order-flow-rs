@@ -131,12 +131,13 @@ impl Levels {
     }
 
     async fn get(&self, path: String) -> Result<Value, String> {
-        let response = self
-            .http
-            .get(format!("{FAPI}{path}"))
-            .send()
-            .await
-            .map_err(|e| format!("Binance request failed: {e}"))?;
+        let send = || self.http.get(format!("{FAPI}{path}")).send();
+        // One retry: a dropped connection would otherwise cost a whole five-minute snapshot.
+        let response = match send().await {
+            Err(_) => send().await,
+            sent => sent,
+        };
+        let response = response.map_err(|e| format!("Binance request failed: {e}"))?;
         match response.status().as_u16() {
             200 => response
                 .json()
@@ -312,7 +313,7 @@ fn view(
                 }
             }
         }
-        best.map(|(p, n)| json!({ "price": price(p), "distance_pct": distance(p), "notional": usd(n), "side": label }))
+        best.map(|(p, n)| json!({ "price": price(p), "distance_pct": distance(p), "notional": usd(n), "notional_usd": number(round(n)), "side": label }))
     };
 
     // Adjacent non-empty bins read as one band, priced at its heaviest bin.
@@ -410,9 +411,21 @@ mod tests {
     #[test]
     fn matches_order_flow_mcp() {
         let f: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/liquidation.json")).unwrap();
+            serde_json::from_str(include_str!("../../tests/fixtures/liquidation.json")).unwrap();
         let bars = read_bars(&f["klines"], &f["oi"], 300_000).unwrap();
-        let ours = view("BTCUSDT", &WINDOWS[0], &bars, 5, 12).unwrap();
+        let mut ours = view("BTCUSDT", &WINDOWS[0], &bars, 5, 12).unwrap();
+        for key in ["magnet_above", "magnet_below"] {
+            // An extra field: the original gives the amount only as text.
+            assert!(
+                ours[key]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("notional_usd")
+                    .unwrap()
+                    .as_i64()
+                    > Some(1_000_000)
+            );
+        }
         for (key, expected) in f["view"].as_object().unwrap() {
             assert_eq!(&ours[key], expected, "{key}");
         }

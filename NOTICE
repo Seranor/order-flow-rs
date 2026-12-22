@@ -2,8 +2,8 @@ order-flow-rs
 Copyright 2026 order-flow-rs contributors
 
 This is a Rust rewrite of parts of order-flow-mcp
-(https://github.com/zadescoxp/order-flow-mcp, commit f87d1a3), licensed under
-the Apache License 2.0. The trade aggregation, exchange protocols, liquidation
+(https://github.com/zadescoxp/order-flow-mcp, at the commit in UPSTREAM_COMMIT),
+licensed under the Apache License 2.0. The trade aggregation, exchange protocols, liquidation
 level model and response format are derived from it. Changes are listed in
 README.md. The original NOTICE follows.
 

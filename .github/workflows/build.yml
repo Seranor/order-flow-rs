@@ -1,0 +1,119 @@
+# Every push and pull request: test, build the binaries, build and smoke-test the image.
+# Push to main:  also publishes the image as ghcr.io/<owner>/order-flow-rs:main.
+# Tag vX.Y.Z:    also publishes a GitHub release with the binaries, and the image as
+#                X.Y.Z and latest.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- --deny warnings
+      - run: cargo test --locked
+
+  binary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl: static, runs on any Linux distribution.
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add "$TARGET"
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Package
+        run: |
+          name="order-flow-rs-$TARGET"
+          mkdir -p "dist/$name"
+          cp "target/$TARGET/release/order-flow-rs" LICENSE NOTICE README.md "dist/$name/"
+          "dist/$name/order-flow-rs" --help
+          cd dist
+          tar -czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: order-flow-rs-${{ matrix.target }}
+          path: dist/*.tar.gz*
+          if-no-files-found: error
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/seranor/order-flow-rs
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag "$IMAGE:ci" .
+      - name: Start it the way deploy/README.md says
+        working-directory: deploy
+        env:
+          ORDERFLOW_TAG: ci
+        run: |
+          mkdir keys
+          echo "ci $(printf ci-key | sha256sum | cut -d' ' -f1)" > keys/keys.sha256
+          docker compose --profile https config --quiet
+          docker run --rm -e ORDERFLOW_DOMAIN=example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11-alpine \
+            caddy validate --config /etc/caddy/Caddyfile
+          docker compose up --detach --no-build --wait || { docker compose logs; exit 1; }
+          curl --fail --silent --show-error -H 'X-API-Key: ci-key' http://127.0.0.1:3333/orderflow/v1/health
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3333/orderflow/v1/health)" = 401
+          docker compose logs
+          docker compose down --volumes
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          case "$GITHUB_REF" in
+            refs/tags/v*) tags="${GITHUB_REF_NAME#v} latest" ;;
+            *) tags=main ;;
+          esac
+          for tag in $tags; do
+            docker tag "$IMAGE:ci" "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, binary, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag must match the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes

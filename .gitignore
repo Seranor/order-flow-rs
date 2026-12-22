@@ -1,2 +1,5 @@
 /target
 .DS_Store
+# Deployment files that hold keys, addresses or data
+/deploy/keys
+/deploy/.env

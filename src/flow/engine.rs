@@ -1,8 +1,8 @@
 //! Trade aggregation for one market: 1-second flow bars, session totals and the
 //! median reference price. Pure state, no I/O. Same rules as order-flow-mcp.
 
+use super::venue::Venue;
 use crate::num::{fixed, json, pct, sig, usd};
-use crate::venue::Venue;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
@@ -359,7 +359,8 @@ mod tests {
     /// Trades replayed through order-flow-mcp itself (tests/gen_fixtures.ts) must give the same output.
     #[test]
     fn matches_order_flow_mcp() {
-        let f: Value = serde_json::from_str(include_str!("../tests/fixtures/flow.json")).unwrap();
+        let f: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/flow.json")).unwrap();
         let mut engine = Engine::default();
         for t in f["trades"].as_array().unwrap() {
             let venue = Venue::PERP.into_iter().find(|v| t[0] == v.id()).unwrap();

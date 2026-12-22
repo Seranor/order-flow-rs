@@ -1,7 +1,7 @@
 //! The exchanges: endpoints, subscriptions and trade parsing. Everything here is
 //! wire format; connection handling is in stream.rs.
 
-use crate::engine::Trade;
+use super::engine::Trade;
 use chrono::DateTime;
 use serde_json::{Value, json};
 

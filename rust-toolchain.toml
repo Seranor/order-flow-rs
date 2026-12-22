@@ -1,0 +1,5 @@
+# The Dockerfile's base image uses the same version.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

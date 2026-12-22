@@ -1,8 +1,8 @@
 //! One exchange connection: connect, subscribe, keep alive, reconnect.
 
-use crate::engine::Trade;
-use crate::market::{Market, Status};
-use crate::venue::{Event, Venue};
+use super::engine::Trade;
+use super::market::{Market, Status};
+use super::venue::{Event, Venue};
 use flate2::read::GzDecoder;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;

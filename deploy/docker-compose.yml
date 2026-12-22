@@ -1,0 +1,43 @@
+# Steps: README.md in this directory.
+name: order-flow
+
+services:
+  order-flow:
+    image: ghcr.io/seranor/order-flow-rs:${ORDERFLOW_TAG:-main}
+    build: ..
+    restart: unless-stopped
+    environment:
+      ORDERFLOW_DB: /data/orderflow.db
+      ORDERFLOW_KEYS: /etc/order-flow/keys.sha256
+    volumes:
+      - data:/data
+      # The directory, not the file: editors replace files, and the container would keep the old one.
+      - ./keys:/etc/order-flow:ro
+    ports:
+      # /mcp has no key, so this port stays on the machine. Caddy below is the public side.
+      - "127.0.0.1:${ORDERFLOW_PORT:-3333}:3333"
+    mem_limit: 256m
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  # HTTPS with an automatic certificate: docker compose --profile https up -d
+  caddy:
+    image: caddy:2.11-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [order-flow]
+    environment:
+      ORDERFLOW_DOMAIN: ${ORDERFLOW_DOMAIN:-localhost}
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+
+volumes:
+  data:
+  caddy-data:
+  caddy-config:

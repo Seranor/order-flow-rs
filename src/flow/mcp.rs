@@ -1,16 +1,17 @@
 //! The MCP tools over JSON-RPC: the four order-flow-mcp tools the orderflow stack
 //! calls, with the same names, arguments and field names. Stateless.
 
-use crate::liquidation::Levels;
-use crate::market::{Hub, Market, resolve};
+use super::liquidation::Levels;
+use super::market::{Hub, Market, resolve};
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::time::Duration;
 
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 pub struct Tools {
-    pub hub: Hub,
-    pub levels: Levels,
+    pub hub: Arc<Hub>,
+    pub levels: Arc<Levels>,
 }
 
 impl Tools {
