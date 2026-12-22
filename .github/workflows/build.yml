@@ -87,6 +87,19 @@ jobs:
           curl --fail --silent --show-error -H 'X-API-Key: ci-key' http://127.0.0.1:3333/orderflow/v1/health
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3333/orderflow/v1/health)" = 401
           docker compose logs
+      - name: Move a database in the way deploy/README.md says
+        working-directory: deploy
+        env:
+          ORDERFLOW_TAG: ci
+        run: |
+          docker compose stop
+          docker compose cp order-flow:/data/orderflow.db old.db
+          docker compose down --volumes
+          docker compose up --no-start --no-build
+          docker compose cp old.db order-flow:/data/orderflow.db
+          docker compose run --rm --user root --entrypoint chown order-flow orderflow /data/orderflow.db
+          docker compose up --detach --no-build --wait || { docker compose logs; exit 1; }
+          docker compose exec order-flow ls -l /data
           docker compose down --volumes
       - name: Log in to ghcr.io
         if: github.event_name == 'push'

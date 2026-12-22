@@ -229,13 +229,18 @@ impl Market {
     }
 
     pub fn snapshot_json(&self) -> Value {
+        self.snapshot_at(now_ms())
+    }
+
+    /// The 1, 5 and 15 minute windows end at `end`.
+    pub fn snapshot_at(&self, end: i64) -> Value {
         let mut out = self.header();
         let (price, session, flow) = {
             let engine = &self.state().engine;
             (
                 engine.price_json(),
                 engine.session_json(),
-                engine.flow_json(now_ms()),
+                engine.flow_json(end),
             )
         };
         out.insert("price".into(), price);
@@ -443,5 +448,26 @@ mod tests {
         );
         m.state().okx_updated -= DERIVATIVES_MAX_AGE_MS + 1_000;
         assert_eq!(m.derivatives_json()["venues"], json!([]));
+    }
+
+    #[test]
+    fn windows_five_minutes_apart_count_every_trade_once() {
+        let m = Market::new("BTC", true);
+        let window_after = |end: i64| {
+            for time in (end - 300_000..end).step_by(500) {
+                let trade = Trade {
+                    time: time + 250,
+                    price: 100.0,
+                    qty: 1.0,
+                    buy: true,
+                };
+                m.on_trades(Venue::BinanceSpot, &[trade]);
+            }
+            let window = m.snapshot_at(end)["flow"]["last_5m"].clone();
+            (window["covered_s"].clone(), window["volume"].clone())
+        };
+        let end = 1_797_907_820_000;
+        assert_eq!(window_after(end), (json!(300), json!(600)));
+        assert_eq!(window_after(end + 300_000), (json!(300), json!(600)));
     }
 }

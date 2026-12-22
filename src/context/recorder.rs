@@ -51,7 +51,10 @@ async fn snapshot(hub: &Hub, levels: &Levels, store: &Store, slot: i64) -> Resul
     for base in BASES {
         for kind in ["perp", "spot"] {
             let (market, _) = hub.open(base, Some(kind))?;
-            let Some(mut row) = row(&market.snapshot_json(), slot, base, kind, &captured_at) else {
+            // Not the current time: windows that start on the same second every five minutes
+            // follow each other without losing the rest of a one-second bar.
+            let snapshot = market.snapshot_at(slot + AFTER_SLOT_MS);
+            let Some(mut row) = row(&snapshot, slot, base, kind, &captured_at) else {
                 continue;
             };
             if let Some(okx) = market.okx().filter(|_| kind == "perp") {

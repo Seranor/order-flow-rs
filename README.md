@@ -81,7 +81,7 @@ WebSocket 连接会忽略 `HTTPS_PROXY`。
 - 现货 8 家：Binance、Coinbase、OKX、Bybit、Bitget、Gate、Kraken、HTX
 - KuCoin 不接（连接被拒绝，HTTP 403）
 
-服务器所在地区要能访问这些交易所；美国 IP 连不上 Binance 和 Bybit。
+服务器所在地区要能访问这些交易所。例如 Binance 会拒绝部分地区（HTTP 451 或 403），这时永续和现货都会少掉最大的一家，清算位估算也没有。
 
 ## 开发
 
