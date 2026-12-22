@@ -159,7 +159,7 @@ impl Feed {
         }
         let (mut tx, mut rx) = match timeout(CONNECT_TIMEOUT, connect_async(request)).await {
             Ok(Ok((socket, _))) => socket.split(),
-            Ok(Err(e)) => return format!("connect failed: {e}"),
+            Ok(Err(e)) => return format!("connect failed: {}", brief(&e)),
             Err(_) => return "connect timed out".into(),
         };
         self.replayed_until = self.newest;
@@ -192,7 +192,7 @@ impl Feed {
                         },
                         Some(Ok(Message::Close(_))) | None => return "closed by the exchange".into(),
                         Some(Ok(_)) => continue,
-                        Some(Err(e)) => return format!("connection lost: {e}"),
+                        Some(Err(e)) => return format!("connection lost: {}", brief(&e)),
                     };
                     let before = self.newest;
                     let reply = self.on_message(&text);
@@ -291,6 +291,12 @@ impl Feed {
             );
         }
     }
+}
+
+/// rustls ends its messages with a link to its manual.
+fn brief(e: &impl std::fmt::Display) -> String {
+    let text = e.to_string();
+    text.split(": https://").next().unwrap_or(&text).to_string()
 }
 
 fn gunzip(data: &[u8]) -> std::io::Result<String> {

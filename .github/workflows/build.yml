@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # adds pipefail
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -84,19 +88,22 @@ jobs:
           test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:3333/orderflow/v1/health)" = 401
           docker compose logs
           docker compose down --volumes
-      - name: Publish
+      - name: Log in to ghcr.io
         if: github.event_name == 'push'
         env:
           TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish
+        if: github.event_name == 'push'
         run: |
-          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           case "$GITHUB_REF" in
             refs/tags/v*) tags="${GITHUB_REF_NAME#v} latest" ;;
             *) tags=main ;;
           esac
           for tag in $tags; do
             docker tag "$IMAGE:ci" "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
+            # The reason goes into an annotation, which is readable without signing in.
+            docker push "$IMAGE:$tag" 2>&1 | tee push.log || { echo "::error::$(tail -n 1 push.log)"; exit 1; }
           done
 
   release:
