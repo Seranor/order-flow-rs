@@ -1,0 +1,15 @@
+order-flow-rs
+Copyright 2026 order-flow-rs contributors
+
+This is a Rust rewrite of parts of order-flow-mcp
+(https://github.com/zadescoxp/order-flow-mcp, commit f87d1a3), licensed under
+the Apache License 2.0. The trade aggregation, exchange protocols, liquidation
+level model and response format are derived from it. Changes are listed in
+README.md. The original NOTICE follows.
+
+order-flow-mcp
+Copyright 2026 order-flow-mcp contributors
+
+src/lib contains the order-flow engine and exchange adapters from
+order-flow-screener (https://github.com/zadescoxp/order-flow-screener),
+licensed under the Apache License 2.0, adapted to run in Node.js.
